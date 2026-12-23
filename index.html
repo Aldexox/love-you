@@ -194,6 +194,50 @@
       -webkit-backdrop-filter: blur(6px);
     }
 
+    /* Instagram-edit kinetic lyric overlay synced to bgAudio */
+    .lyric-edit {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 56%;
+      transform: translateY(-50%) scale(1.08);
+      text-align: center;
+      pointer-events: none;
+      z-index: 10;
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 600;
+      font-size: clamp(22px, 6.4vw, 34px);
+      line-height: 1.15;
+      letter-spacing: 0.01em;
+      color: #fff7f9;
+      text-shadow:
+        0 2px 14px rgba(0, 0, 0, 0.96),
+        0 0 26px rgba(255, 122, 168, 0.82),
+        0 0 46px rgba(255, 194, 212, 0.48);
+      opacity: 0;
+      filter: blur(5px);
+      transition:
+        opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.3s ease;
+      will-change: opacity, transform, filter;
+    }
+
+    .lyric-edit.show {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateY(-50%) scale(1);
+    }
+
+    .lyric-edit.accent {
+      color: #ffe8f0;
+      text-shadow:
+        0 2px 14px rgba(0, 0, 0, 0.96),
+        0 0 30px rgba(245, 201, 123, 0.85),
+        0 0 50px rgba(255, 122, 168, 0.65);
+    }
+
     /* Finale dedication overlay */
     .finale-overlay {
       position: absolute;
@@ -794,6 +838,9 @@
         </div>
       </div>
 
+      <!-- Instagram-edit kinetic lyrics synced to Snowman clip -->
+      <div class="lyric-edit" id="lyricEdit" aria-hidden="true"></div>
+
       <!-- Synchronized Story Overlays -->
       <div class="overlay-message overlay-pov" id="povOverlay"></div>
 
@@ -1157,6 +1204,83 @@
     const bgMuteBtn = document.getElementById('bgMuteBtn');
     const bgMuteIcon = document.getElementById('bgMuteIcon');
     const bgReplayBtn = document.getElementById('bgReplayBtn');
+    const lyricEdit = document.getElementById('lyricEdit');
+
+    /* Synced Instagram-edit lyric cues (timestamps in seconds matching bg-song.mp3) */
+    const LYRIC_CUES = [
+      { t: 20.8, end: 22.1, text: "Don't cry", accent: false },
+      { t: 22.1, end: 23.0, text: 'snowman', accent: true },
+      { t: 23.0, end: 24.2, text: "don't leave me", accent: false },
+      { t: 24.2, end: 25.1, text: 'this way', accent: false },
+      { t: 25.1, end: 26.7, text: 'A puddle of water', accent: false },
+      { t: 26.7, end: 27.9, text: "can't hold me", accent: false },
+      { t: 27.9, end: 28.6, text: 'close', accent: true },
+      { t: 28.6, end: 29.8, text: 'baby', accent: true },
+      { t: 29.9, end: 31.5, text: "Can't hold me", accent: false },
+      { t: 31.5, end: 32.4, text: 'close', accent: true },
+      { t: 32.4, end: 34.4, text: 'baby', accent: true },
+      { t: 34.9, end: 36.7, text: 'I want you to know', accent: false },
+      { t: 36.7, end: 38.5, text: "that I'm never leaving", accent: true },
+      { t: 38.5, end: 40.3, text: "'Cause I'm Mrs. Snow", accent: false },
+      { t: 40.3, end: 42.0, text: "'til death we'll be freezing", accent: true },
+      { t: 42.0, end: 43.7, text: 'Yeah, you are my home', accent: true },
+      { t: 43.7, end: 45.5, text: 'my home for all seasons', accent: false },
+      { t: 45.5, end: 46.9, text: 'So come on', accent: false },
+      { t: 46.9, end: 48.6, text: "let's go", accent: true },
+      { t: 48.9, end: 50.7, text: "Let's go below zero", accent: false },
+      { t: 50.7, end: 52.4, text: 'and hide from the sun', accent: false },
+      { t: 52.4, end: 54.1, text: "I'll love you forever", accent: true },
+      { t: 54.1, end: 55.9, text: "where we'll have some fun", accent: false },
+      { t: 55.9, end: 57.7, text: "Yes, let's hit the North Pole", accent: false },
+      { t: 57.7, end: 59.4, text: 'and live happily', accent: true },
+      { t: 59.4, end: 61.2, text: "Please don't cry no tears now", accent: false },
+      { t: 61.2, end: 62.9, text: "it's Christmas baby", accent: true },
+      { t: 62.9, end: 64.5, text: 'My snowman', accent: true },
+      { t: 64.5, end: 66.0, text: 'and me', accent: true },
+      { t: 66.0, end: 68.4, text: 'eh…', accent: false },
+      { t: 69.3, end: 71.5, text: 'My snowman', accent: true },
+      { t: 71.5, end: 74.6, text: 'and me', accent: true },
+      { t: 75.3, end: 78.6, text: 'Baby 🤍', accent: true }
+    ];
+    let lastLyricIdx = -1;
+    let lyricSwapTimer = null;
+
+    function syncLyricsOverlay() {
+      if (!lyricEdit || typeof bgAudio === 'undefined') return;
+      const t = bgAudio.currentTime;
+      if (bgAudio.paused || bgStoppedByEnd || t < CONFIG.bgClipStart || t >= CONFIG.bgClipEnd) {
+        if (lastLyricIdx !== -1) {
+          lastLyricIdx = -1;
+          lyricEdit.classList.remove('show');
+        }
+        return;
+      }
+
+      let found = -1;
+      for (let i = 0; i < LYRIC_CUES.length; i++) {
+        if (t >= LYRIC_CUES[i].t && t < LYRIC_CUES[i].end) {
+          found = i;
+          break;
+        }
+      }
+
+      if (found !== lastLyricIdx) {
+        lastLyricIdx = found;
+        clearTimeout(lyricSwapTimer);
+        if (found === -1) {
+          lyricEdit.classList.remove('show');
+        } else {
+          const cue = LYRIC_CUES[found];
+          // Quick cross-fade pop like an Instagram lyric edit
+          lyricEdit.classList.remove('show');
+          lyricSwapTimer = setTimeout(() => {
+            lyricEdit.textContent = cue.text;
+            lyricEdit.classList.toggle('accent', cue.accent);
+            lyricEdit.classList.add('show');
+          }, 90);
+        }
+      }
+    }
 
     /* Apply config text */
     document.title = `For ${CONFIG.herName} — In ${LANGUAGES.length} Languages`;
@@ -2231,6 +2355,8 @@
         ctx.fillText(p.char, p.x, p.y);
       }
       ctx.globalAlpha = 1;
+
+      syncLyricsOverlay();
 
       requestAnimationFrame(tick);
     }
