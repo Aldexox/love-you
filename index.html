@@ -195,47 +195,48 @@
     }
 
     /* Instagram-edit kinetic lyric overlay synced to bgAudio */
+    @keyframes lyricPopIn {
+      0%   { opacity: 0; transform: translateY(-42%) scale(1.14); filter: blur(6px); }
+      18%  { opacity: 1; transform: translateY(-50%) scale(1);    filter: blur(0px); }
+      82%  { opacity: 1; transform: translateY(-50%) scale(0.98); filter: blur(0px); }
+      100% { opacity: 0; transform: translateY(-58%) scale(0.94); filter: blur(4px); }
+    }
+
     .lyric-edit {
       position: absolute;
-      left: 16px;
-      right: 16px;
-      top: 56%;
-      transform: translateY(-50%) scale(1.08);
+      left: 14px;
+      right: 14px;
+      top: 52%;
+      transform: translateY(-50%);
       text-align: center;
       pointer-events: none;
-      z-index: 10;
+      z-index: 18;
       font-family: var(--serif);
       font-style: italic;
-      font-weight: 600;
-      font-size: clamp(22px, 6.4vw, 34px);
+      font-weight: 700;
+      font-size: clamp(24px, 6.8vw, 36px);
       line-height: 1.15;
       letter-spacing: 0.01em;
       color: #fff7f9;
       text-shadow:
-        0 2px 14px rgba(0, 0, 0, 0.96),
-        0 0 26px rgba(255, 122, 168, 0.82),
-        0 0 46px rgba(255, 194, 212, 0.48);
+        0 3px 16px rgba(0, 0, 0, 0.98),
+        0 0 28px rgba(255, 122, 168, 0.9),
+        0 0 48px rgba(255, 194, 212, 0.55);
       opacity: 0;
-      filter: blur(5px);
-      transition:
-        opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-        filter 0.3s ease;
       will-change: opacity, transform, filter;
     }
 
     .lyric-edit.show {
       opacity: 1;
-      filter: blur(0);
-      transform: translateY(-50%) scale(1);
+      animation: lyricPopIn 1.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
     .lyric-edit.accent {
-      color: #ffe8f0;
+      color: #fff0f5;
       text-shadow:
-        0 2px 14px rgba(0, 0, 0, 0.96),
-        0 0 30px rgba(245, 201, 123, 0.85),
-        0 0 50px rgba(255, 122, 168, 0.65);
+        0 3px 16px rgba(0, 0, 0, 0.98),
+        0 0 30px rgba(245, 201, 123, 0.92),
+        0 0 54px rgba(255, 122, 168, 0.72);
     }
 
     /* Finale dedication overlay */
@@ -1243,12 +1244,11 @@
       { t: 75.3, end: 78.6, text: 'Baby 🤍', accent: true }
     ];
     let lastLyricIdx = -1;
-    let lyricSwapTimer = null;
 
     function syncLyricsOverlay() {
       if (!lyricEdit || typeof bgAudio === 'undefined') return;
       const t = bgAudio.currentTime;
-      if (bgAudio.paused || bgStoppedByEnd || t < CONFIG.bgClipStart || t >= CONFIG.bgClipEnd) {
+      if (bgAudio.paused || bgStoppedByEnd || t < CONFIG.bgClipStart - 0.5 || t >= CONFIG.bgClipEnd + 0.2) {
         if (lastLyricIdx !== -1) {
           lastLyricIdx = -1;
           lyricEdit.classList.remove('show');
@@ -1266,18 +1266,18 @@
 
       if (found !== lastLyricIdx) {
         lastLyricIdx = found;
-        clearTimeout(lyricSwapTimer);
         if (found === -1) {
           lyricEdit.classList.remove('show');
         } else {
           const cue = LYRIC_CUES[found];
-          // Quick cross-fade pop like an Instagram lyric edit
+          const dur = Math.max(0.75, cue.end - cue.t);
+          lyricEdit.textContent = cue.text;
+          lyricEdit.classList.toggle('accent', cue.accent);
+          lyricEdit.style.animationDuration = `${dur.toFixed(2)}s`;
+          // Re-trigger crisp pop-in + fade-out keyframe animation immediately
           lyricEdit.classList.remove('show');
-          lyricSwapTimer = setTimeout(() => {
-            lyricEdit.textContent = cue.text;
-            lyricEdit.classList.toggle('accent', cue.accent);
-            lyricEdit.classList.add('show');
-          }, 90);
+          void lyricEdit.offsetWidth;
+          lyricEdit.classList.add('show');
         }
       }
     }
@@ -2431,6 +2431,14 @@
       }
     }
 
+    bgAudio.addEventListener('play', () => {
+      if (bgAudio.currentTime < CONFIG.bgClipStart - 0.5) {
+        try { bgAudio.currentTime = CONFIG.bgClipStart; } catch (e) {}
+      }
+      lastLyricIdx = -1;
+      syncLyricsOverlay();
+    });
+
     bgAudio.addEventListener('timeupdate', () => {
       const end = CONFIG.bgClipEnd;
       const t = bgAudio.currentTime;
@@ -2444,6 +2452,7 @@
         bgAudio.volume = 0.85;
         bgStoppedByEnd = true;
       }
+      syncLyricsOverlay();
     });
 
     bgMuteBtn.addEventListener('click', (e) => {
